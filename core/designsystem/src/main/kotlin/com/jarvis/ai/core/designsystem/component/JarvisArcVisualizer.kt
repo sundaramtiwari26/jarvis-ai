@@ -54,8 +54,10 @@ fun JarvisArcVisualizer(
     status: AssistantStatus,
     onMicClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 228.dp
+    size: Dp = 228.dp,
+    voiceLevel: Float = 0f
 ) {
+    val clampedVoice = voiceLevel.coerceIn(0f, 1f)
     val accentColor by animateColorAsState(
         targetValue = when (status) {
             AssistantStatus.IDLE -> JarvisColors.CyanGlow
@@ -135,12 +137,13 @@ fun JarvisArcVisualizer(
             // Ambient radial halo
             val haloAlpha = when (status) {
                 AssistantStatus.IDLE -> 0.14f + (pulse * 0.06f)
+                AssistantStatus.LISTENING -> 0.24f + (clampedVoice * 0.24f) + (pulse * 0.08f)
                 else -> 0.24f + (pulse * 0.14f)
             }
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        accentColor.copy(alpha = haloAlpha),
+                        accentColor.copy(alpha = haloAlpha.coerceAtMost(0.65f)),
                         accentColor.copy(alpha = 0.05f),
                         Color.Transparent
                     ),
@@ -190,7 +193,7 @@ fun JarvisArcVisualizer(
             val tickBaseRadius = maxRadius * 0.57f
             val activeAmplitude = when (status) {
                 AssistantStatus.IDLE -> 4.dp.toPx() * pulse
-                AssistantStatus.LISTENING -> 14.dp.toPx() * (0.4f + 0.6f * pulse)
+                AssistantStatus.LISTENING -> 6.dp.toPx() + (16.dp.toPx() * maxOf(clampedVoice, pulse * 0.55f))
                 AssistantStatus.SPEAKING -> 12.dp.toPx() * (0.3f + 0.7f * pulse)
                 AssistantStatus.THINKING -> 8.dp.toPx()
                 AssistantStatus.EXECUTING -> 10.dp.toPx()

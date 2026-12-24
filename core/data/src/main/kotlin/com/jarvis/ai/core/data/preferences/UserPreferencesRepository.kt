@@ -22,7 +22,9 @@ interface UserPreferencesRepository {
     suspend fun setOnboardingCompleted(completed: Boolean)
     suspend fun setPreferredLanguage(language: AssistantLanguage)
     suspend fun setSpeechSpeed(speed: Float)
+    suspend fun setWakeWordEnabled(enabled: Boolean)
     suspend fun setHudGridEnabled(enabled: Boolean)
+    suspend fun setTtsVoiceName(voiceName: String?)
 }
 
 class DataStoreUserPreferencesRepository(
@@ -35,6 +37,7 @@ class DataStoreUserPreferencesRepository(
         val SPEECH_SPEED = floatPreferencesKey("speech_speed")
         val WAKE_WORD_ENABLED = booleanPreferencesKey("wake_word_enabled")
         val HUD_GRID_ENABLED = booleanPreferencesKey("hud_grid_enabled")
+        val TTS_VOICE_NAME = stringPreferencesKey("tts_voice_name")
     }
 
     override val preferences: Flow<UserPreferences> = context.jarvisDataStore.data.map { prefs ->
@@ -47,7 +50,8 @@ class DataStoreUserPreferencesRepository(
             preferredLanguage = language,
             speechSpeed = (prefs[Keys.SPEECH_SPEED] ?: 1.0f).coerceIn(0.6f, 1.6f),
             wakeWordEnabled = prefs[Keys.WAKE_WORD_ENABLED] ?: false,
-            hudGridEnabled = prefs[Keys.HUD_GRID_ENABLED] ?: true
+            hudGridEnabled = prefs[Keys.HUD_GRID_ENABLED] ?: true,
+            ttsVoiceName = prefs[Keys.TTS_VOICE_NAME]
         )
     }
 
@@ -69,9 +73,25 @@ class DataStoreUserPreferencesRepository(
         }
     }
 
+    override suspend fun setWakeWordEnabled(enabled: Boolean) {
+        context.jarvisDataStore.edit { prefs ->
+            prefs[Keys.WAKE_WORD_ENABLED] = enabled
+        }
+    }
+
     override suspend fun setHudGridEnabled(enabled: Boolean) {
         context.jarvisDataStore.edit { prefs ->
             prefs[Keys.HUD_GRID_ENABLED] = enabled
+        }
+    }
+
+    override suspend fun setTtsVoiceName(voiceName: String?) {
+        context.jarvisDataStore.edit { prefs ->
+            if (voiceName == null) {
+                prefs.remove(Keys.TTS_VOICE_NAME)
+            } else {
+                prefs[Keys.TTS_VOICE_NAME] = voiceName
+            }
         }
     }
 }

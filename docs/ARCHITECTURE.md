@@ -24,9 +24,14 @@
   - `JarvisApplication` + `DefaultAppContainer` (explicit constructor dependency injection).
   - `MainActivity`, `JarvisNavHost`, `OnboardingScreen`, `HudScreen`, `SettingsScreen`.
 
-## Planned Incremental Modules (Phases 2–9)
+- **`:feature:voice`** (Android Library — Phase 2):
+  - `AndroidSpeechRecognizerEngine` (live speech recognition + RMS voice activity + partial transcripts).
+  - `AndroidTextToSpeechEngine` (configurable speech speed, language, voice selection, instant interruption).
+  - `WakeWordMatcher` & `JarvisVoiceForegroundService` (explicit microphone foreground service with persistent notification & Stop action).
+  - `JarvisVoiceConversationalResponder` (English, Hindi, and Hinglish local voice responses).
 
-- `:feature:voice` (Phase 2): `SpeechRecognizer`, `TextToSpeech`, optional foreground service with persistent notification when active.
+## Planned Incremental Modules (Phases 3–9)
+
 - `:feature:ai` (Phase 3): Configurable LLM provider clients + strictly typed Action Registry with argument validation.
 - `:feature:actions` (Phases 4–7): Permission-gated Android Intent & ContentResolver integrations.
 - `:feature:learning` (Phase 8): Interactive Coding/Math/AI tutor & Creator Lab.

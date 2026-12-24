@@ -5,7 +5,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,14 +24,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Hearing
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Tune
@@ -62,6 +64,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -134,13 +138,14 @@ fun HudScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Central Arc Reactor Visualizer & Mic Core
+            // Central Arc Reactor Visualizer & Live Voice Activity
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 JarvisArcVisualizer(
                     status = state.status,
+                    voiceLevel = state.voiceLevel,
                     onMicClick = {
                         viewModel.onMicrophoneButtonTapped {
                             audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -151,46 +156,112 @@ fun HudScreen(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
+                val voiceHint = when {
+                    state.status == AssistantStatus.LISTENING && state.liveTranscript.isNotEmpty() ->
+                        "\"${state.liveTranscript}\""
+                    state.status == AssistantStatus.LISTENING ->
+                        "Listening (${state.preferences.preferredLanguage.displayName})... tap mic to finish"
+                    state.status == AssistantStatus.SPEAKING ->
+                        "Speaking... tap mic to interrupt or STOP to silence"
+                    state.isWakeWordRunning ->
+                        "Hands-free active: say \"Hey Jarvis\" · Lang: ${state.preferences.preferredLanguage.name}"
+                    !state.isSpeechRecognizerAvailable ->
+                        "Device SpeechRecognizer unavailable · Text mode active"
+                    else ->
+                        "Tap mic to speak (${state.preferences.preferredLanguage.name} · ${"%.1f".format(state.preferences.speechSpeed)}x)"
+                }
+
                 Text(
-                    text = "VISUALIZER TEST // LANG: ${state.preferences.preferredLanguage.name}",
+                    text = voiceHint,
                     style = MaterialTheme.typography.labelSmall,
-                    color = JarvisColors.TextMuted
+                    color = if (state.status == AssistantStatus.LISTENING) JarvisColors.CyanGlow else JarvisColors.TextSecondary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
+                // Phase 2 Real Voice Controls: Voice Output Toggle & Hands-Free Wake Word Toggle
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AssistantStatus.entries.forEach { candidate ->
-                        val selected = state.status == candidate
-                        FilterChip(
-                            selected = selected,
-                            onClick = { viewModel.previewHudStatus(candidate) },
-                            label = {
-                                Text(
-                                    text = candidate.label,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontSize = 11.sp
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = JarvisColors.NavySurface,
-                                labelColor = JarvisColors.TextSecondary,
-                                selectedContainerColor = JarvisColors.CyanGlow.copy(alpha = 0.20f),
-                                selectedLabelColor = JarvisColors.CyanGlow
-                            ),
-                            border = FilterChipDefaults.filterChipBorder(
-                                enabled = true,
-                                selected = selected,
-                                borderColor = JarvisColors.HudBorder,
-                                selectedBorderColor = JarvisColors.CyanGlow
+                    FilterChip(
+                        selected = state.voiceReplyEnabled,
+                        onClick = viewModel::toggleVoiceReply,
+                        leadingIcon = {
+                            Icon(
+                                imageVector = if (state.voiceReplyEnabled) {
+                                    Icons.AutoMirrored.Rounded.VolumeUp
+                                } else {
+                                    Icons.AutoMirrored.Rounded.VolumeOff
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
                             )
+                        },
+                        label = {
+                            Text(
+                                text = if (state.voiceReplyEnabled) "TTS ON" else "TTS MUTED",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = JarvisColors.NavySurface,
+                            labelColor = JarvisColors.TextSecondary,
+                            selectedContainerColor = JarvisColors.CyanGlow.copy(alpha = 0.18f),
+                            selectedLabelColor = JarvisColors.CyanGlow,
+                            selectedLeadingIconColor = JarvisColors.CyanGlow
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = state.voiceReplyEnabled,
+                            borderColor = JarvisColors.HudBorder,
+                            selectedBorderColor = JarvisColors.CyanGlow
                         )
-                    }
+                    )
+
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    FilterChip(
+                        selected = state.isWakeWordRunning,
+                        onClick = {
+                            viewModel.toggleWakeWord {
+                                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.Hearing,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = if (state.isWakeWordRunning) "HEY JARVIS: ON" else "HEY JARVIS: OFF",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = JarvisColors.NavySurface,
+                            labelColor = JarvisColors.TextSecondary,
+                            selectedContainerColor = JarvisColors.EmeraldReady.copy(alpha = 0.18f),
+                            selectedLabelColor = JarvisColors.EmeraldReady,
+                            selectedLeadingIconColor = JarvisColors.EmeraldReady
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = state.isWakeWordRunning,
+                            borderColor = JarvisColors.HudBorder,
+                            selectedBorderColor = JarvisColors.EmeraldReady
+                        )
+                    )
                 }
             }
 
@@ -205,10 +276,12 @@ fun HudScreen(
                     QuickShortcutChip(
                         shortcut = shortcut,
                         onClick = {
-                            if (shortcut.id == "permissions") {
-                                onOpenSettings()
-                            } else {
-                                viewModel.openShortcutDetails(shortcut)
+                            when (shortcut.id) {
+                                "permissions" -> onOpenSettings()
+                                "voice" -> viewModel.onMicrophoneButtonTapped {
+                                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                                else -> viewModel.openShortcutDetails(shortcut)
                             }
                         }
                     )
@@ -270,7 +343,7 @@ fun HudScreen(
                     modifier = Modifier.weight(1f),
                     placeholder = {
                         Text(
-                            text = "Type 'status', 'permissions', or 'help'...",
+                            text = "Speak or type ('Hey Jarvis', 'time', 'status')...",
                             color = JarvisColors.TextMuted,
                             fontSize = 13.sp
                         )
@@ -432,7 +505,7 @@ private fun QuickShortcutChip(
         ) {
             if (shortcut.availableNow) {
                 Icon(
-                    imageVector = Icons.Rounded.Security,
+                    imageVector = if (shortcut.id == "voice") Icons.Rounded.Mic else Icons.Rounded.Security,
                     contentDescription = null,
                     tint = JarvisColors.CyanGlow,
                     modifier = Modifier.size(14.dp)

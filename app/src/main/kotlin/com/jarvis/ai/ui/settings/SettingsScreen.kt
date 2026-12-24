@@ -1,5 +1,6 @@
 package com.jarvis.ai.ui.settings
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -25,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.Button
@@ -121,7 +123,7 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Text(
-                        text = "LOCAL PREFERENCES // SECURITY DASHBOARD",
+                        text = "VOICE ENGINE // SECURITY DASHBOARD",
                         style = MaterialTheme.typography.labelSmall,
                         color = JarvisColors.CyanGlow
                     )
@@ -178,10 +180,10 @@ fun SettingsScreen(
                     }
                 }
 
-                // Voice Speed & HUD Grid
+                // Voice Configuration & Wake Word Foreground Service
                 JarvisHudCard {
                     Text(
-                        text = "VOICE & HUD CONFIGURATION",
+                        text = "VOICE & WAKE-WORD CONFIGURATION",
                         style = MaterialTheme.typography.labelMedium
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -190,7 +192,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "TTS Speech Speed (Phase 2)",
+                            text = "TTS Speech Speed",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
@@ -210,6 +212,58 @@ fun SettingsScreen(
                         )
                     )
 
+                    Button(
+                        onClick = viewModel::testVoice,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = JarvisColors.ElectricBlue,
+                            contentColor = JarvisColors.TextPrimary
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Test JARVIS Voice")
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hands-Free \"Hey Jarvis\"",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = "Runs an explicit Android foreground microphone service with a visible ongoing notification.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = JarvisColors.TextSecondary
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Switch(
+                            checked = state.isWakeWordRunning,
+                            onCheckedChange = {
+                                viewModel.toggleWakeWord {
+                                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                }
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = JarvisColors.VoidBlack,
+                                checkedTrackColor = JarvisColors.EmeraldReady
+                            )
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -227,6 +281,31 @@ fun SettingsScreen(
                                 checkedTrackColor = JarvisColors.CyanGlow
                             )
                         )
+                    }
+                }
+
+                // Assistant Voice Picker
+                if (state.availableVoices.isNotEmpty()) {
+                    JarvisHudCard {
+                        Text(
+                            text = "ASSISTANT TTS VOICE",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        VoiceChoiceRow(
+                            label = "System Default Voice",
+                            sublabel = "Automatic locale voice",
+                            selected = state.preferences.ttsVoiceName == null,
+                            onClick = { viewModel.selectTtsVoice(null) }
+                        )
+                        state.availableVoices.take(6).forEach { voice ->
+                            VoiceChoiceRow(
+                                label = voice.name.substringAfterLast('#').take(32),
+                                sublabel = "${voice.localeTag} · ${if (voice.requiresNetwork) "Network" else "Offline"}",
+                                selected = state.preferences.ttsVoiceName == voice.name,
+                                onClick = { viewModel.selectTtsVoice(voice.name) }
+                            )
+                        }
                     }
                 }
 
@@ -263,7 +342,6 @@ fun SettingsScreen(
                     }
                 }
 
-                // Onboarding Reset
                 OutlinedButton(
                     onClick = { viewModel.resetOnboarding(onRerunOnboarding) },
                     modifier = Modifier.fillMaxWidth(),
@@ -272,6 +350,45 @@ fun SettingsScreen(
                 ) {
                     Text("Launch Onboarding & Permission Wizard")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceChoiceRow(
+    label: String,
+    sublabel: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 3.dp)
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) JarvisColors.NavyElevated else JarvisColors.DeepNavy,
+        border = BorderStroke(
+            1.dp,
+            if (selected) JarvisColors.CyanGlow else JarvisColors.HudBorder
+        )
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            RadioButton(
+                selected = selected,
+                onClick = onClick,
+                colors = RadioButtonDefaults.colors(
+                    selectedColor = JarvisColors.CyanGlow,
+                    unselectedColor = JarvisColors.TextMuted
+                )
+            )
+            Column {
+                Text(label, style = MaterialTheme.typography.bodyMedium)
+                Text(sublabel, style = MaterialTheme.typography.labelSmall, color = JarvisColors.TextMuted)
             }
         }
     }

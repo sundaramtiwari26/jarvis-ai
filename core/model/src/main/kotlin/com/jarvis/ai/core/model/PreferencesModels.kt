@@ -17,5 +17,6 @@ data class UserPreferences(
     val preferredLanguage: AssistantLanguage = AssistantLanguage.ENGLISH,
     val speechSpeed: Float = 1.0f,
     val wakeWordEnabled: Boolean = false,
-    val hudGridEnabled: Boolean = true
+    val hudGridEnabled: Boolean = true,
+    val ttsVoiceName: String? = null
 )

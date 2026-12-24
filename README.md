@@ -2,14 +2,14 @@
 
 > **Your Personal AI Assistant** — Open-source, privacy-first, modular Kotlin + Jetpack Compose Android assistant inspired by JARVIS.
 
-## Project Status: Phase 1 Complete
+## Project Status: Phase 2 Complete
 
 JARVIS AI is developed incrementally across 10 engineering phases. Every phase produces a real, compilable, testable Android application without fake placeholders.
 
 | Phase | Scope | Status |
 |---|---|---|
 | **Phase 1** | Multi-module architecture, futuristic HUD, Arc Reactor visualizer, Onboarding & Permission Wizard, DataStore preferences, Settings & Permission Dashboard | **Implemented** |
-| Phase 2 | Android `SpeechRecognizer` & `TextToSpeech` voice loop (EN/HI/Hinglish) | Planned |
+| **Phase 2** | Android `SpeechRecognizer` & `TextToSpeech` voice loop (EN/HI/Hinglish), live RMS visualizer, TTS interruption, voice picker, foreground wake-word service | **Implemented** |
 | Phase 3 | Modular AI Brain (Gemini / OpenAI / Compatible APIs) & validated Action Registry | Planned |
 | Phase 4 | Contacts lookup & confirmation-gated calling | Planned |
 | Phase 5 | Google & YouTube search intents + browser integration | Planned |

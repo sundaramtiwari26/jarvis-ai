@@ -9,10 +9,18 @@ import com.jarvis.ai.core.model.MessageRole
 import com.jarvis.ai.core.model.PermissionSpec
 import com.jarvis.ai.core.model.PermissionState
 import com.jarvis.ai.core.model.UserPreferences
+import com.jarvis.ai.di.WakeWordServiceController
+import com.jarvis.ai.feature.voice.SpeechRecognitionEngine
+import com.jarvis.ai.feature.voice.SpeechRecognitionEvent
+import com.jarvis.ai.feature.voice.TextToSpeechEngine
+import com.jarvis.ai.feature.voice.TtsEvent
+import com.jarvis.ai.feature.voice.TtsVoiceOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -43,35 +51,47 @@ class HudViewModelTest {
     }
 
     @Test
-    fun `emergencyStop resets status to IDLE and logs system entry`() = runTest {
+    fun `emergencyStop cancels recognition, stops TTS, stops wake service, and resets to IDLE`() = runTest {
+        val speechEngine = FakeSpeechRecognitionEngine()
+        val ttsEngine = FakeTextToSpeechEngine()
+        val wakeController = FakeWakeWordController()
         val viewModel = HudViewModel(
             preferencesRepository = FakeUserPreferencesRepository(),
-            permissionInspector = FakePermissionInspector(granted = emptySet()),
+            permissionInspector = FakePermissionInspector(setOf(Manifest.permission.RECORD_AUDIO)),
+            speechRecognitionEngine = speechEngine,
+            textToSpeechEngine = ttsEngine,
+            wakeWordServiceController = wakeController,
             clock = { 1_700_000_000_000L }
         )
 
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.uiState.collect()
         }
-
-        viewModel.previewHudStatus(AssistantStatus.EXECUTING)
         testDispatcher.scheduler.advanceUntilIdle()
-        assertEquals(AssistantStatus.EXECUTING, viewModel.uiState.value.status)
+
+        viewModel.submitTextInput("status")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(AssistantStatus.SPEAKING, viewModel.uiState.value.status)
 
         viewModel.emergencyStop()
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(AssistantStatus.IDLE, viewModel.uiState.value.status)
-        val lastMessage = viewModel.uiState.value.messages.last()
-        assertEquals(MessageRole.SYSTEM, lastMessage.role)
-        assertEquals("EMERGENCY STOP", lastMessage.tag)
+        assertTrue(speechEngine.cancelCalled)
+        assertTrue(ttsEngine.stopCalled)
+        assertTrue(wakeController.stopCalled)
+        assertEquals("EMERGENCY STOP", viewModel.uiState.value.messages.last().tag)
     }
 
     @Test
     fun `microphone tap requests RECORD_AUDIO when permission missing`() = runTest {
+        val speechEngine = FakeSpeechRecognitionEngine()
         val viewModel = HudViewModel(
             preferencesRepository = FakeUserPreferencesRepository(),
             permissionInspector = FakePermissionInspector(granted = emptySet()),
+            speechRecognitionEngine = speechEngine,
+            textToSpeechEngine = FakeTextToSpeechEngine(),
+            wakeWordServiceController = FakeWakeWordController(),
             clock = { 1_700_000_000_000L }
         )
 
@@ -85,14 +105,19 @@ class HudViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertTrue(requested)
+        assertFalse(speechEngine.startCalled)
         assertEquals("PERMISSION", viewModel.uiState.value.messages.last().tag)
     }
 
     @Test
-    fun `microphone tap verifies readiness without prompting when RECORD_AUDIO granted`() = runTest {
+    fun `microphone tap starts speech recognition when RECORD_AUDIO granted`() = runTest {
+        val speechEngine = FakeSpeechRecognitionEngine()
         val viewModel = HudViewModel(
             preferencesRepository = FakeUserPreferencesRepository(),
             permissionInspector = FakePermissionInspector(setOf(Manifest.permission.RECORD_AUDIO)),
+            speechRecognitionEngine = speechEngine,
+            textToSpeechEngine = FakeTextToSpeechEngine(),
+            wakeWordServiceController = FakeWakeWordController(),
             clock = { 1_700_000_000_000L }
         )
 
@@ -106,14 +131,52 @@ class HudViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertFalse(requested)
-        assertEquals("AUDIO READY", viewModel.uiState.value.messages.last().tag)
+        assertTrue(speechEngine.startCalled)
+        assertEquals(AssistantStatus.LISTENING, viewModel.uiState.value.status)
     }
 
     @Test
-    fun `submitTextInput handles status diagnostic accurately`() = runTest {
+    fun `tapping mic while speaking interrupts TTS and starts listening`() = runTest {
+        val speechEngine = FakeSpeechRecognitionEngine()
+        val ttsEngine = FakeTextToSpeechEngine()
         val viewModel = HudViewModel(
             preferencesRepository = FakeUserPreferencesRepository(),
             permissionInspector = FakePermissionInspector(setOf(Manifest.permission.RECORD_AUDIO)),
+            speechRecognitionEngine = speechEngine,
+            textToSpeechEngine = ttsEngine,
+            wakeWordServiceController = FakeWakeWordController(),
+            clock = { 1_700_000_000_000L }
+        )
+
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect()
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.submitTextInput("hello")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(AssistantStatus.SPEAKING, viewModel.uiState.value.status)
+
+        viewModel.onMicrophoneButtonTapped { }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(ttsEngine.stopCalled)
+        assertTrue(speechEngine.startCalled)
+        assertEquals(AssistantStatus.LISTENING, viewModel.uiState.value.status)
+    }
+
+    @Test
+    fun `submitTextInput in Hinglish speaks localized response`() = runTest {
+        val prefsRepo = FakeUserPreferencesRepository().apply {
+            setPreferredLanguage(AssistantLanguage.HINGLISH)
+        }
+        val ttsEngine = FakeTextToSpeechEngine()
+        val viewModel = HudViewModel(
+            preferencesRepository = prefsRepo,
+            permissionInspector = FakePermissionInspector(setOf(Manifest.permission.RECORD_AUDIO)),
+            speechRecognitionEngine = FakeSpeechRecognitionEngine(),
+            textToSpeechEngine = ttsEngine,
+            wakeWordServiceController = FakeWakeWordController(),
             clock = { 1_700_000_000_000L }
         )
 
@@ -127,7 +190,64 @@ class HudViewModelTest {
 
         val last = viewModel.uiState.value.messages.last()
         assertEquals(MessageRole.JARVIS, last.role)
-        assertTrue(last.content.contains("1/2 optional permissions"))
+        assertTrue(last.content.contains("Hinglish"))
+        assertEquals(last.content, ttsEngine.lastSpokenText)
+    }
+}
+
+private class FakeSpeechRecognitionEngine : SpeechRecognitionEngine {
+    override val events = MutableSharedFlow<SpeechRecognitionEvent>(extraBufferCapacity = 16)
+    var startCalled = false
+    var stopCalled = false
+    var cancelCalled = false
+
+    override fun isRecognitionAvailable(): Boolean = true
+    override fun startListening(language: AssistantLanguage, preferOffline: Boolean) {
+        startCalled = true
+    }
+
+    override fun stopListening() {
+        stopCalled = true
+    }
+
+    override fun cancel() {
+        cancelCalled = true
+    }
+
+    override fun destroy() = Unit
+}
+
+private class FakeTextToSpeechEngine : TextToSpeechEngine {
+    override val events = MutableSharedFlow<TtsEvent>(extraBufferCapacity = 16)
+    var lastSpokenText: String? = null
+    var stopCalled = false
+
+    override fun speak(
+        text: String,
+        language: AssistantLanguage,
+        speechRate: Float,
+        preferredVoiceName: String?
+    ) {
+        lastSpokenText = text
+    }
+
+    override fun stop() {
+        stopCalled = true
+    }
+
+    override fun availableVoices(language: AssistantLanguage?): List<TtsVoiceOption> = emptyList()
+    override fun destroy() = Unit
+}
+
+private class FakeWakeWordController : WakeWordServiceController {
+    override val isRunning: StateFlow<Boolean> = MutableStateFlow(false)
+    override val statusMessage: StateFlow<String?> = MutableStateFlow(null)
+    override val wakeCommands = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    var stopCalled = false
+
+    override fun start(language: AssistantLanguage) = Unit
+    override fun stop() {
+        stopCalled = true
     }
 }
 
@@ -147,8 +267,16 @@ private class FakeUserPreferencesRepository : UserPreferencesRepository {
         state.value = state.value.copy(speechSpeed = speed)
     }
 
+    override suspend fun setWakeWordEnabled(enabled: Boolean) {
+        state.value = state.value.copy(wakeWordEnabled = enabled)
+    }
+
     override suspend fun setHudGridEnabled(enabled: Boolean) {
         state.value = state.value.copy(hudGridEnabled = enabled)
+    }
+
+    override suspend fun setTtsVoiceName(voiceName: String?) {
+        state.value = state.value.copy(ttsVoiceName = voiceName)
     }
 }
 

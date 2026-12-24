@@ -73,7 +73,10 @@ fun JarvisNavHost(container: AppContainer) {
             val viewModel: HudViewModel = viewModel(
                 factory = HudViewModel.factory(
                     preferencesRepository = container.userPreferencesRepository,
-                    permissionInspector = container.permissionInspector
+                    permissionInspector = container.permissionInspector,
+                    speechRecognitionEngine = container.speechRecognitionEngine,
+                    textToSpeechEngine = container.textToSpeechEngine,
+                    wakeWordServiceController = container.wakeWordServiceController
                 )
             )
             HudScreen(
@@ -88,7 +91,9 @@ fun JarvisNavHost(container: AppContainer) {
             val viewModel: SettingsViewModel = viewModel(
                 factory = SettingsViewModel.factory(
                     preferencesRepository = container.userPreferencesRepository,
-                    permissionInspector = container.permissionInspector
+                    permissionInspector = container.permissionInspector,
+                    textToSpeechEngine = container.textToSpeechEngine,
+                    wakeWordServiceController = container.wakeWordServiceController
                 )
             )
             SettingsScreen(
