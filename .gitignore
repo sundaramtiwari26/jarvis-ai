@@ -1,0 +1,37 @@
+# Android / Gradle build outputs
+*.apk
+*.aab
+*.ap_
+*.dex
+.gradle/
+build/
+*/build/
+*/*/build/
+captures/
+output/
+out/
+
+# Local environment & signing secrets (NEVER COMMIT)
+local.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+keystore.properties
+secrets.properties
+apikeys.properties
+.env
+.env.*
+
+# Android Studio / IntelliJ IDEA
+*.iml
+.idea/
+!.idea/codeStyles/
+.DS_Store
+*.swp
+*.swo
+*~
+
+# Logs & Crashlytics / Profiling
+*.log
+*.hprof
