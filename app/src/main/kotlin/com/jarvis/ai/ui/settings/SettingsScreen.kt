@@ -282,6 +282,13 @@ fun SettingsScreen(
                             )
                         )
                     }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Speech Service: ${state.speechDiagnostics}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = JarvisColors.TextMuted
+                    )
                 }
 
                 // Assistant Voice Picker

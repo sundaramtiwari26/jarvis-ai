@@ -92,6 +92,7 @@ fun JarvisNavHost(container: AppContainer) {
                 factory = SettingsViewModel.factory(
                     preferencesRepository = container.userPreferencesRepository,
                     permissionInspector = container.permissionInspector,
+                    speechRecognitionEngine = container.speechRecognitionEngine,
                     textToSpeechEngine = container.textToSpeechEngine,
                     wakeWordServiceController = container.wakeWordServiceController
                 )

@@ -1,10 +1,13 @@
 package com.jarvis.ai.ui.hud
 
 import android.Manifest
+import android.app.Activity
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -35,6 +39,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Tune
@@ -100,6 +105,15 @@ fun HudScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         viewModel.onRecordAudioPermissionResult(granted)
+    }
+
+    val systemVoiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            viewModel.onSystemVoicePromptResult(matches?.firstOrNull())
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -183,10 +197,12 @@ fun HudScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Phase 2 Real Voice Controls: Voice Output Toggle & Hands-Free Wake Word Toggle
+                // Phase 2 Real Voice Controls: Voice Output, Hands-Free Wake Word & System Voice Prompt
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     FilterChip(
@@ -225,8 +241,6 @@ fun HudScreen(
                         )
                     )
 
-                    Spacer(modifier = Modifier.width(8.dp))
-
                     FilterChip(
                         selected = state.isWakeWordRunning,
                         onClick = {
@@ -260,6 +274,41 @@ fun HudScreen(
                             selected = state.isWakeWordRunning,
                             borderColor = JarvisColors.HudBorder,
                             selectedBorderColor = JarvisColors.EmeraldReady
+                        )
+                    )
+
+                    FilterChip(
+                        selected = false,
+                        onClick = {
+                            runCatching {
+                                systemVoiceLauncher.launch(viewModel.createSystemVoicePromptIntent())
+                            }.onFailure {
+                                viewModel.onSystemVoicePromptResult(null)
+                            }
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.RecordVoiceOver,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = "SYSTEM VOICE",
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.sp
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = JarvisColors.NavySurface,
+                            labelColor = JarvisColors.CyanSoft,
+                            iconColor = JarvisColors.CyanSoft
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = false,
+                            borderColor = JarvisColors.HudBorder
                         )
                     )
                 }

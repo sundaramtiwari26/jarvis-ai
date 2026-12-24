@@ -11,6 +11,7 @@ import com.jarvis.ai.core.model.PermissionState
 import com.jarvis.ai.core.model.UserPreferences
 import com.jarvis.ai.di.WakeWordServiceController
 import com.jarvis.ai.feature.voice.JarvisVoiceConversationalResponder
+import com.jarvis.ai.feature.voice.SpeechRecognitionEngine
 import com.jarvis.ai.feature.voice.TextToSpeechEngine
 import com.jarvis.ai.feature.voice.TtsEvent
 import com.jarvis.ai.feature.voice.TtsVoiceOption
@@ -25,12 +26,14 @@ data class SettingsUiState(
     val preferences: UserPreferences = UserPreferences(),
     val permissions: List<PermissionState> = emptyList(),
     val availableVoices: List<TtsVoiceOption> = emptyList(),
-    val isWakeWordRunning: Boolean = false
+    val isWakeWordRunning: Boolean = false,
+    val speechDiagnostics: String = ""
 )
 
 class SettingsViewModel(
     private val preferencesRepository: UserPreferencesRepository,
     private val permissionInspector: PermissionInspector,
+    private val speechRecognitionEngine: SpeechRecognitionEngine,
     private val textToSpeechEngine: TextToSpeechEngine,
     private val wakeWordServiceController: WakeWordServiceController
 ) : ViewModel() {
@@ -48,12 +51,16 @@ class SettingsViewModel(
             preferences = prefs,
             permissions = perms,
             availableVoices = voices,
-            isWakeWordRunning = wakeRunning
+            isWakeWordRunning = wakeRunning,
+            speechDiagnostics = speechRecognitionEngine.diagnosticsSummary()
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
-        initialValue = SettingsUiState(permissions = permissionsFlow.value)
+        initialValue = SettingsUiState(
+            permissions = permissionsFlow.value,
+            speechDiagnostics = speechRecognitionEngine.diagnosticsSummary()
+        )
     )
 
     init {
@@ -137,6 +144,7 @@ class SettingsViewModel(
         fun factory(
             preferencesRepository: UserPreferencesRepository,
             permissionInspector: PermissionInspector,
+            speechRecognitionEngine: SpeechRecognitionEngine,
             textToSpeechEngine: TextToSpeechEngine,
             wakeWordServiceController: WakeWordServiceController
         ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
@@ -145,6 +153,7 @@ class SettingsViewModel(
                 return SettingsViewModel(
                     preferencesRepository = preferencesRepository,
                     permissionInspector = permissionInspector,
+                    speechRecognitionEngine = speechRecognitionEngine,
                     textToSpeechEngine = textToSpeechEngine,
                     wakeWordServiceController = wakeWordServiceController
                 ) as T

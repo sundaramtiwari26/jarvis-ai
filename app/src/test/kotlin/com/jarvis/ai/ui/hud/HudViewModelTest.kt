@@ -202,6 +202,10 @@ private class FakeSpeechRecognitionEngine : SpeechRecognitionEngine {
     var cancelCalled = false
 
     override fun isRecognitionAvailable(): Boolean = true
+    override fun diagnosticsSummary(): String = "System available=true, providers=[fake]"
+    override fun createSystemVoicePromptIntent(language: AssistantLanguage): android.content.Intent =
+        android.content.Intent()
+
     override fun startListening(language: AssistantLanguage, preferOffline: Boolean) {
         startCalled = true
     }

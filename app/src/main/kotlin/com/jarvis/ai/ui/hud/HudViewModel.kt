@@ -403,17 +403,21 @@ class HudViewModel(
             return
         }
 
+        startPushToTalkListening()
+    }
+
+    private fun startPushToTalkListening() {
         if (!speechRecognitionEngine.isRecognitionAvailable()) {
             appendMessage(
                 role = MessageRole.SYSTEM,
-                content = "No Android Speech Recognition service is available on this device. You can type commands below.",
+                content = "No inline Speech Recognition service detected (${speechRecognitionEngine.diagnosticsSummary()}). Tap 'SYSTEM VOICE' or type commands below.",
                 tag = "VOICE"
             )
             return
         }
 
-        // Pause background wake-word service cleanly before starting push-to-talk
-        if (wakeWordServiceController.isRunning.value) {
+        val wasWakeWordRunning = wakeWordServiceController.isRunning.value
+        if (wasWakeWordRunning) {
             wakeWordServiceController.stop()
         }
 
@@ -424,7 +428,33 @@ class HudViewModel(
                 voiceLevel = 0f
             )
         }
-        speechRecognitionEngine.startListening(uiState.value.preferences.preferredLanguage)
+
+        if (wasWakeWordRunning) {
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(350L)
+                speechRecognitionEngine.startListening(uiState.value.preferences.preferredLanguage)
+            }
+        } else {
+            speechRecognitionEngine.startListening(uiState.value.preferences.preferredLanguage)
+        }
+    }
+
+    fun createSystemVoicePromptIntent() =
+        speechRecognitionEngine.createSystemVoicePromptIntent(
+            uiState.value.preferences.preferredLanguage
+        )
+
+    fun onSystemVoicePromptResult(spokenText: String?) {
+        val cleaned = spokenText?.trim().orEmpty()
+        if (cleaned.isEmpty()) {
+            appendMessage(
+                role = MessageRole.SYSTEM,
+                content = "No speech captured from System Voice dialog.",
+                tag = "VOICE"
+            )
+            return
+        }
+        handleUserInput(cleaned, viaVoice = true)
     }
 
     fun onRecordAudioPermissionResult(granted: Boolean) {
@@ -432,9 +462,10 @@ class HudViewModel(
         if (granted) {
             appendMessage(
                 role = MessageRole.SYSTEM,
-                content = "RECORD_AUDIO granted. Tap the microphone button to speak.",
+                content = "RECORD_AUDIO granted. Listening now...",
                 tag = "PERMISSION"
             )
+            startPushToTalkListening()
         } else {
             appendMessage(
                 role = MessageRole.SYSTEM,
